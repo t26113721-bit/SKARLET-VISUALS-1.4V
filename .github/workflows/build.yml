@@ -5,6 +5,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,18 +27,35 @@ jobs:
         with:
           gradle-version: '8.11'
 
-      - name: Extract project
+      - name: Find and extract ZIP
         run: |
+          ZIP=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "ZIP archive not found!"
+            exit 1
+          fi
+          echo "Found: $ZIP"
           mkdir extracted
-          unzip -q SKARLET-VISUALS-1.4V-menu-fixed.zip -d extracted
+          unzip -q "$ZIP" -d extracted
 
-      - name: Build mod
-        run: gradle -p extracted/source/SKARLET-CLIENT build
+      - name: Find project
+        run: |
+          BUILD=$(find extracted -name build.gradle -print -quit)
+          if [ -z "$BUILD" ]; then
+            echo "build.gradle not found!"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$BUILD")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project: $PROJECT_DIR"
+
+      - name: Build JAR
+        run: gradle -p "$PROJECT_DIR" build
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: SKARLET-VISUALS-1.4V
-          path: extracted/source/SKARLET-CLIENT/build/libs/*.jar
+          path: extracted/**/build/libs/*.jar
           if-no-files-found: error
           
